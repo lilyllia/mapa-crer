@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Interativo - Centro de Referência para Equidade Racial</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            color: #3D1614;
+            background-color: #4A2520;
+            background-image:
+                linear-gradient(180deg, rgba(60, 28, 36, 0.20) 0%, rgba(74, 37, 32, 0.30) 100%),
+                url('assets/back_banner.jpg');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* ==================================================
+           CABEÇALHO SUPERIOR (BARRA MARROM)
+           ================================================== */
+        .top-header {
+            width: 100%;
+            background-color: #603012; /* antes tava #512921 */
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 40px;
+            padding: 0 32px 0 0;
+            min-height: 88px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            z-index: 20;
+        }
+
+        .brand-area {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            height: 100%;
+        }
+
+        .brand-logo {
+            height: 88px;
+            width: auto;
+            display: block;
+            object-fit: contain;
+        }
+
+        .brand-fallback {
+            display: none;
+            font-family: 'Barlow Condensed', sans-serif;
+            font-size: 16px;
+            line-height: 1.1;
+            letter-spacing: 0.5px;
+            color: #E7DEC8;
+            text-transform: uppercase;
+            padding-left: 24px;
+            max-width: 220px;
+        }
+
+        .header-title {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-weight: 800;
+            font-size: 46px;
+            letter-spacing: 1.5px;
+            color: #B5D5DC;
+            text-transform: uppercase;
+            margin: 0 auto;
+            padding-right: 140px;
+            text-align: center;
+        }
+
+        /* ==================================================
+           SPINNER DE CARREGAMENTO
+           ================================================== */
+        #loading {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 18px;
+            color: #F4EAE6;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+            padding: 40px;
+        }
+
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 4px solid rgba(181, 213, 220, 0.3);
+            border-left-color: #B5D5DC;
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+            margin-bottom: 14px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .dashboard-container {
+            --map-width: clamp(420px, 44vw, 620px);
+            --card-gap: 16px;
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 20px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .map-section {
+            width: var(--map-width);
+            background-color: rgba(242, 232, 228, 0.75);
+            backdrop-filter: blur(1.5px);
+            border-radius: 18px;
+            padding: 16px;
+            box-shadow: 0 12px 30px rgba(34, 12, 10, 0.28);
+            z-index: 2;
+        }
+
+        #map-container svg {
+            width: 100%;
+            max-height: 520px;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+            background: transparent;
+        }
+
+        /* municípios dentro do mapa.svg */
+        .municipio-alvo {
+            transition: fill 0.25s ease, filter 0.25s ease, stroke 0.25s ease;
+        }
+
+        .cidade-ativa {
+            cursor: pointer;
+        }
+
+        .cidade-ativa:hover {
+            filter: brightness(1.16);
+            stroke: #B5D5DC !important;
+            stroke-width: 2px !important;
+        }
+
+        .cidade-selecionada {
+            filter: brightness(1.08);
+            stroke: #B5D5DC !important;
+            stroke-width: 2.5px !important;
+        }
+
+        .map-hint {
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #512921;
+            margin-top: 10px;
+            letter-spacing: 0.3px;
+        }
+
+        /* ==================================================
+           CARD LATERAL DINÂMICO (ESQUERDA OU DIREITA)
+           ================================================== */
+        .panel-section {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            /* limita a largura do card para nunca encotar na borda da tela */
+            width: min(340px, calc(50% - (var(--map-width) / 2) - var(--card-gap) - 16px));
+            background-color: rgba(242, 228, 222, 0.94);
+            backdrop-filter: blur(6px);
+            border-radius: 18px;
+            padding: 18px 16px 18px;
+            box-shadow: 0 12px 30px rgba(34, 12, 10, 0.35);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 12;
+
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.28s ease, visibility 0.28s ease;
+        }
+
+        .panel-section.side-left {
+            right: calc(50% + (var(--map-width) / 2) + var(--card-gap));
+            left: auto;
+        }
+
+        .panel-section.side-right {
+            left: calc(50% + (var(--map-width) / 2) + var(--card-gap));
+            right: auto;
+        }
+
+        .panel-section.show-panel {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: none;
+            background-color: #723736;
+            color: #F2E4DE;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 700;
+            font-size: 14px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .close-btn:hover {
+            background-color: #512921;
+            transform: scale(1.08);
+        }
+
+        .panel-title {
+            font-family: 'Barlow Condensed', sans-serif;
+            font-weight: 800;
+            font-size: 30px;
+            margin: 2px 0 12px;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            text-align: center;
+            color: #3D1614;
+        }
+
+        /* ==================================================
+           BADGES DE INDICADORES (2 RAIAS)
+           ================================================== */
+        .badges-container {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            width: 100%;
+        }
+
+        .badge-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .badge-divider {
+            width: 100%;
+            border: none;
+            border-top: 1.5px dashed #8C5A54;
+            margin: 2px 0;
+        }
+
+        .badge {
+            padding: 6px 11px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 800;
+            cursor: help;
+            position: relative;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            box-shadow: 0 2px 4px rgba(61, 22, 20, 0.14);
+            transition: transform 0.15s ease;
+        }
+
+        .badge:hover {
+            transform: translateY(-1px);
+        }
+
+        .badge-pop        { background-color: #E395A7; color: #3D1614; }
+        .badge-muito-ruim { background-color: #8B1E1E; color: #FFF5F2; }
+        .badge-ruim       { background-color: #C8432B; color: #FFF5F2; }
+        .badge-razoavel   { background-color: #EBB839; color: #3D1614; }
+        .badge-bom        { background-color: #6CA5A0; color: #16302E; }
+        .badge-muito-bom  { background-color: #2E7D6B; color: #FFFFFF; }
+        .badge-neutro     { background-color: #9E8C88; color: #FFFFFF; }
+
+        .badge::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #3D1614;
+            color: #F4EAE6;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 500;
+            text-transform: none;
+            letter-spacing: normal;
+            white-space: pre-wrap;
+            width: max-content;
+            max-width: 205px;
+            text-align: center;
+            line-height: 1.4;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
+            transition: opacity 0.2s ease, bottom 0.2s ease;
+        }
+
+        .badge:hover::after {
+            opacity: 1;
+            visibility: visible;
+            bottom: 118%;
+        }
+
+        /* ==================================================
+           TOOLTIP FLUTUANTE DOS MUNICÍPIOS NO MAPA
+           ================================================== */
+        .map-tooltip {
+            position: fixed;
+            background-color: rgba(61, 22, 20, 0.95);
+            color: #F4EAE6;
+            border: 1.5px solid #9AD2DC;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.14s ease;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            line-height: 1.35;
+            white-space: nowrap;
+        }
+
+        .map-tooltip .tooltip-sub {
+            display: block;
+            font-size: 10px;
+            font-weight: 500;
+            color: #B5D5DC;
+            margin-top: 2px;
+        }
+
+        /* ==================================================
+           LINHA CONECTORA AZUL-CLARA + ARGOLINHA NA CIDADE
+           ================================================== */
+        .line-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+            overflow: visible;
+        }
+
+        .dynamic-line {
+            stroke: #9AD2DC;
+            stroke-width: 3.5px;
+            stroke-linecap: round;
+            display: none;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+        }
+
+        .city-ring {
+            fill: #7D323A;
+            stroke: #9AD2DC;
+            stroke-width: 3.5px;
+            display: none;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+        }
+
+        /* ==================================================
+           DONUT DE VISITAS POR FORMAÇÃO (DENTRO DO CARD)
+           ================================================== */
+        .donut-divider {
+            width: 100%;
+            border: none;
+            border-top: 1.5px dashed #8C5A54;
+            margin: 12px 0 6px;
+        }
+
+        .donut-subtitle {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #6B3A36;
+            margin: 2px 0 4px;
+            text-align: center;
+        }
+
+        #donut-chart-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            min-height: 255px;
+        }
+
+        .donut-empty {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #7A524E;
+            text-align: center;
+            padding: 16px 10px;
+        }
+
+        .slice-group {
+            cursor: pointer;
+        }
+        .slice-group path,
+        .slice-group circle {
+            transition: filter 0.2s ease;
+        }
+        .slice-group:hover path,
+        .slice-group:hover circle {
+            filter: brightness(1.15);
+        }
+
+        /* tooltip do donut (com suporte a lista de locais) */
+        .chart-tooltip {
+            position: fixed;
+            display: flex;
+            align-items: stretch;
+            background-color: rgba(61, 22, 20, 0.97);
+            color: #F4EAE6;
+            border: 1.5px solid #9AD2DC;
+            border-radius: 12px;
+            padding: 0;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 10000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.14s ease;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+            max-width: 470px;
+            min-height: 128px;
+        }
+
+        .chart-tooltip-banner {
+            width: 155px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+            border-right: 1px solid rgba(154, 210, 220, 0.3);
+        }
+
+        .chart-tooltip-banner img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .chart-tooltip-content {
+            padding: 12px 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            text-align: left;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .chart-tooltip-title {
+            font-weight: 700;
+            font-size: 13px;
+            color: #FFFFFF;
+            margin-bottom: 2px;
+        }
+
+        .chart-tooltip-stats {
+            font-weight: 600;
+            color: #B5D5DC;
+            margin-bottom: 10px;
+        }
+
+        .chart-tooltip-locais-label {
+            font-weight: 700;
+            font-size: 11.5px;
+            color: #F4EAE6;
+            margin-bottom: 3px;
+        }
+
+        .chart-tooltip-locais {
+            margin: 0;
+            padding-left: 14px;
+            font-size: 11.5px;
+            color: #EBDAD4;
+        }
+
+        .chart-tooltip-locais li {
+            margin-bottom: 2px;
+        }
+
+        /* legenda das 6 formações abaixo do mapa */
+        .formacoes-legend {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed rgba(81, 41, 33, 0.25);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 8px;
+            justify-content: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: rgba(255, 250, 248, 0.82);
+            padding: 3px 9px 3px 3px;
+            border-radius: 999px;
+            border: 1px solid rgba(81, 41, 33, 0.16);
+        }
+
+        .legend-item span {
+            font-size: 9px;
+            font-weight: 700;
+            color: #3D1614;
+            text-transform: uppercase;
+        }
+
+        .legend-icon-wrapper {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            flex-shrink: 0;
+        }
+
+        .legend-icon-wrapper i {
+            font-size: 12px;
+        }
+
+        /* responsividade para telas menores */
+        @media (max-width: 1024px) {
+            .top-header {
+                flex-direction: column;
+                padding: 14px 16px;
+                gap: 8px;
+            }
+            .header-title {
+                padding-right: 0;
+                font-size: 34px;
+            }
+            .dashboard-container {
+                flex-direction: column-reverse;
+                gap: 20px;
+            }
+            .map-section {
+                width: 100%;
+                max-width: 680px;
+            }
+            .panel-section,
+            .panel-section.side-left,
+            .panel-section.side-right {
+                position: relative;
+                top: auto;
+                left: auto;
+                right: auto;
+                transform: none;
+                width: 100%;
+                max-width: 440px;
+                display: none;
+            }
+            .panel-section.show-panel {
+                display: flex;
+            }
+            .line-overlay {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="top-header">
+        <div class="brand-area">
+            <img
+                src="assets/logo.png"
+                alt="Centro de Referência em Formação Continuada para Equidade Racial"
+                class="brand-logo"
+                onerror="this.style.display='none'; document.getElementById('brand-fallback').style.display='block';"
+            >
+            <div id="brand-fallback" class="brand-fallback">
+                Centro de Referência em Formação Continuada para Equidade Racial
+            </div>
+        </div>
+        <h1 class="header-title">Mapa Interativo</h1>
+    </header>
+
+    <!-- tooltip flutuante ao passar o mouse sobre os municípios -->
+    <div id="map-tooltip" class="map-tooltip"></div>
+    <div id="chart-tooltip" class="chart-tooltip"></div>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        Carregando mapa e indicadores...
+    </div>
+
+    <main class="dashboard-container" id="dashboard-container" style="display: none;">
+
+        <!-- camada SVG da linha conectora e da argolinha azul-clara -->
+        <svg class="line-overlay" id="overlay-svg">
+            <line id="dynamic-line" class="dynamic-line"></line>
+            <circle id="city-ring" class="city-ring" r="7"></circle>
+        </svg>
+
+        <!-- mapa Centralizado -->
+        <section class="map-section" id="map-section">
+            <div id="map-container"></div>
+            <div class="map-hint">Clique em um dos 6 municípios em destaque para visualizar os indicadores.</div>
+            <div class="formacoes-legend" id="formacoes-legend"></div>
+        </section>
+
+        <!-- card Lateral Dinâmico (alterna entre .side-left e .side-right) -->
+        <aside class="panel-section side-left" id="info-panel">
+            <button class="close-btn" id="close-panel-btn" title="Fechar painel" aria-label="Fechar painel">✕</button>
+            <h2 class="panel-title" id="panel-title">MUNICÍPIO</h2>
+            <div class="badges-container" id="badges-container"></div>
+            <hr class="donut-divider">
+            <div class="donut-subtitle">Visitas por Formação</div>
+            <div id="donut-chart-container"></div>
+        </aside>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. LINKS DOS ARQUIVOS (CSV PUBLICADOS NA WEB)
+        // ==========================================
+        const LINK_MAPA_SVG   = 'assets/mapa.svg';
+        const LINK_POP        = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJWkd018bIMNRP_H_rBOoxLx9AQiWOLYQHktI3l1INRn_j4Oek_G41n57FTuwFdWhLZp3nf8gKJYkd/pub?gid=1473630615&single=true&output=csv';
+        const LINK_SOCIO      = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJWkd018bIMNRP_H_rBOoxLx9AQiWOLYQHktI3l1INRn_j4Oek_G41n57FTuwFdWhLZp3nf8gKJYkd/pub?gid=277689736&single=true&output=csv';
+        const LINK_CLASS_SOCIO = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJWkd018bIMNRP_H_rBOoxLx9AQiWOLYQHktI3l1INRn_j4Oek_G41n57FTuwFdWhLZp3nf8gKJYkd/pub?gid=188483370&single=true&output=csv';
+        const LINK_CLASS_POP  = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTJWkd018bIMNRP_H_rBOoxLx9AQiWOLYQHktI3l1INRn_j4Oek_G41n57FTuwFdWhLZp3nf8gKJYkd/pub?gid=735701613&single=true&output=csv';
+        const LINK_AGENDA = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRFeW5QAGYcLmrcPWBR8Li-wLOaG9N4HEI21Ss4neoc6HsiYXJsHoHn2fyJ2P3NcPKCGKYgyV7X9QgC/pub?gid=0&single=true&output=csv';
+
+        // ==========================================
+        // 2. REGRAS DO PROJETO E NOMES PARA TOOLTIP
+        // ==========================================
+        const CIDADES_PROJETO = new Set([
+            'salitre',
+            'araripe',
+            'santana do cariri',
+            'crato',
+            'brejo santo'
+        ]);
+
+        const FORMACOES_CONFIG = {
+            'afroturismo educativo': {
+                nomeCurto: 'Afroturismo Educativo',
+                cor: '#DF722D',
+                corFundo: '#623314',
+                icone: 'ti-compass',
+                imagem: './assets/formacoes/afroturismo.png'
+            },
+            'letramento e circulos de memoria': {
+                nomeCurto: 'Letramento e Memória',
+                cor: '#1A385F',
+                corFundo: '#1A385F',
+                icone: 'ti-book-2',
+                imagem: './assets/formacoes/letramento.png'
+            },
+            'linguagens audiovisuais e fotografias': {
+                nomeCurto: 'Audiovisual e Fotografia',
+                cor: '#931438',
+                corFundo: '#931438',
+                icone: 'ti-camera',
+                imagem: './assets/formacoes/audiovisual.png'
+            },
+            'formacao de professores da educacao infantil letramento racial na infancia': {
+                nomeCurto: 'Ed. Infantil: Letramento Racial',
+                cor: '#A69B12',
+                corFundo: '#603212',
+                icone: 'ti-school',
+                imagem: './assets/formacoes/formacao.png'
+            },
+            'saberes tradicionais com jogos africanos': {
+                nomeCurto: 'Jogos Africanos',
+                cor: '#42889C',
+                corFundo: '#1E3B61',
+                icone: 'ti-puzzle',
+                imagem: './assets/formacoes/jogos.png'
+            },
+            'construcao sustentavel e comunitaria': {
+                nomeCurto: 'Construção Sustentável',
+                cor: '#8E6396',
+                corFundo: '#9F193B',
+                icone: 'ti-leaf',
+                imagem: './assets/formacoes/construcao.png'
+            }
+        };
+        
+        const NOMES_MUNICIPIOS = {
+            'Abaiara_CE': 'Abaiara',
+            'Altaneira_CE': 'Altaneira',
+            'Antonina_do_Norte_CE': 'Antonina do Norte',
+            'Araripe_CE': 'Araripe',
+            'Assare_CE': 'Assaré',
+            'Aurora_CE': 'Aurora',
+            'Barbalha_CE': 'Barbalha',
+            'Barro_CE': 'Barro',
+            'Brejo_Santo_CE': 'Brejo Santo',
+            'Campos_Sales_CE': 'Campos Sales',
+            'Caririacu_CE': 'Caririaçu',
+            'Crato_CE': 'Crato',
+            'Farias_Brito_CE': 'Farias Brito',
+            'Granjeiro_CE': 'Granjeiro',
+            'Ico_CE': 'Icó',
+            'Iguatu_CE': 'Iguatu',
+            'Jardim_CE': 'Jardim',
+            'Jati_CE': 'Jati',
+            'Juazeiro_do_Norte_CE': 'Juazeiro do Norte',
+            'Lavras_da_Mangabeira_CE': 'Lavras da Mangabeira',
+            'Mauriti_CE': 'Mauriti',
+            'Milagres_CE': 'Milagres',
+            'Missao_Velha_CE': 'Missão Velha',
+            'Nova_Olinda_CE': 'Nova Olinda',
+            'Penaforte_CE': 'Penaforte',
+            'Porteiras_CE': 'Porteiras',
+            'Potengi_CE': 'Potengi',
+            'Salitre_CE': 'Salitre',
+            'Santana_do_Cariri_CE': 'Santana do Cariri',
+            'Tarrafas_CE': 'Tarrafas',
+            'Varzea_Alegre_CE': 'Várzea Alegre'
+        };
+
+        const mapaMaiorMelhor = {
+            'muito abaixo': { texto: 'Muito abaixo do Ceará (Muito ruim)', classe: 'badge-muito-ruim' },
+            'abaixo':       { texto: 'Abaixo do Ceará (Ruim)',             classe: 'badge-ruim' },
+            'medio':        { texto: 'Na média do Ceará (Razoável)',       classe: 'badge-razoavel' },
+            'alto':         { texto: 'Acima do Ceará (Bom)',               classe: 'badge-bom' },
+            'muito alto':   { texto: 'Muito acima do Ceará (Muito bom)',   classe: 'badge-muito-bom' }
+        };
+
+        const mapaMenorMelhor = {
+            'muito alto':   { texto: 'Muito acima do Ceará (Muito ruim)',  classe: 'badge-muito-ruim' },
+            'alto':         { texto: 'Acima do Ceará (Ruim)',              classe: 'badge-ruim' },
+            'medio':        { texto: 'Na média do Ceará (Razoável)',       classe: 'badge-razoavel' },
+            'abaixo':       { texto: 'Abaixo do Ceará (Bom)',              classe: 'badge-bom' },
+            'muito abaixo': { texto: 'Muito abaixo do Ceará (Muito bom)',  classe: 'badge-muito-bom' }
+        };
+
+        const SOCIO_CONFIG = [
+            { chave: 'analfabetismo',    titulo: 'Analfabetismo',    tipo: 'percent',  menorMelhor: true,  desc: 'Taxa de analfabetismo da população' },
+            { chave: 'idhm',             titulo: 'IDHM',             tipo: 'int',      menorMelhor: false, desc: 'Índice de Desenvolvimento Humano Municipal' },
+            { chave: 'idhm_renda',       titulo: 'IDHM Renda',       tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Renda' },
+            { chave: 'idhm_educacao',    titulo: 'IDHM Educação',    tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Educação' },
+            { chave: 'idhm_longevidade', titulo: 'IDHM Longevidade', tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Longevidade' },
+            { chave: 'ideb_ai',          titulo: 'IDEB A.I.',        tipo: 'dec1',     menorMelhor: false, desc: 'IDEB — Anos Iniciais' },
+            { chave: 'ideb_af',          titulo: 'IDEB A.F.',        tipo: 'dec1',     menorMelhor: false, desc: 'IDEB — Anos Finais' },
+            { chave: 'renda_per_capita', titulo: 'Renda Per Capita', tipo: 'currency', menorMelhor: false, desc: 'Renda domiciliar per capita mensal' }
+        ];
+
+        let selectedCityId = null;
+        let currentSide = 'left';
+        let dadosPorCidade = {};
+
+        // ==========================================
+        // 3. FUNÇÕES AUXILIARES
+        // ==========================================
+        function normalizarString(str) {
+            if (!str) return '';
+            return str
+                .toString()
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[,.();:]/g, "")
+                .trim()
+                .replace(/\s+/g, " ");
+        }
+
+        function formatarIdCidadeSvg(nome, uf = 'CE') {
+            let n = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            n = n.replace(/[^a-zA-Z0-9]+/g, "_").replace(/_+$/, "").replace(/^_+/, "");
+            return `${n}_${uf}`;
+        }
+
+        function obterNomeAmigavelMunicipio(elementoSvg) {
+            const id = elementoSvg.getAttribute('id') || '';
+            if (dadosPorCidade[id]?.nome) return dadosPorCidade[id].nome;
+            if (NOMES_MUNICIPIOS[id]) return NOMES_MUNICIPIOS[id];
+
+            const attrNome = elementoSvg.getAttribute('data-nome') || elementoSvg.getAttribute('name');
+            if (attrNome) return attrNome;
+
+            // evitar tooltip duplo do navegador
+            const titleTag = elementoSvg.querySelector('title');
+            if (titleTag) {
+                const txt = titleTag.textContent.trim();
+                titleTag.remove();
+                if (txt) return txt;
+            }
+
+            // fallback
+            return id.replace(/_[A-Z]{2}$/, '').replace(/_/g, ' ').trim();
+        }
+
+        function parseIntBr(val) {
+            if (val === undefined || val === null || val === '') return 0;
+            const limpo = val.toString().replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '').trim();
+            return Math.round(parseFloat(limpo)) || 0;
+        }
+
+        function parseFloatBr(val) {
+            if (val === undefined || val === null || val === '') return 0;
+            const limpo = val.toString().replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '').trim();
+            return parseFloat(limpo) || 0;
+        }
+
+        function extrairLinhasDados(csvText) {
+            const parsed = Papa.parse(csvText, { header: false, skipEmptyLines: true }).data;
+            const headerIdx = parsed.findIndex(row => row[0] && normalizarString(row[0]) === 'cidade');
+            if (headerIdx === -1) return parsed.slice(1);
+            return parsed.slice(headerIdx + 1);
+        }
+
+        function formatarValorSocio(tipo, valor) {
+            if (tipo === 'percent')  return valor.toFixed(2).replace('.', ',') + '%';
+            if (tipo === 'dec1')     return valor.toFixed(1).replace('.', ',');
+            if (tipo === 'currency') return 'R$ ' + valor.toLocaleString('pt-BR');
+            return valor.toLocaleString('pt-BR');
+        }
+
+        function processarClassificacaoSocio(classRaw, menorMelhor) {
+            if (!classRaw) return { texto: 'Sem classificação', classe: 'badge-neutro' };
+            const norm = normalizarString(classRaw);
+            const mapa = menorMelhor ? mapaMenorMelhor : mapaMaiorMelhor;
+            return mapa[norm] || { texto: classRaw, classe: 'badge-neutro' };
+        }
+
+        // ==========================================
+        // 4. RENDERIZAÇÃO DAS BADGES NO CARD
+        // ==========================================
+        function criarBadge(texto, classeCss, tooltip) {
+            const el = document.createElement('div');
+            el.className = `badge ${classeCss}`;
+            el.textContent = texto;
+            if (tooltip) el.setAttribute('data-tooltip', tooltip);
+            return el;
+        }
+
+        function renderizarBadges(cityData) {
+            const container = document.getElementById('badges-container');
+            container.innerHTML = '';
+
+            // --- RAIA 1: INDICADORES POPULACIONAIS ---
+            const popGroup = document.createElement('div');
+            popGroup.className = 'badge-group';
+
+            const pop = cityData.pop || {};
+            const cPop = cityData.classPop || {};
+
+            const tooltipIndigena = cPop.indigenas
+                ? `População autodeclarada indígena\nRelação ao Ceará: ${cPop.indigenas}`
+                : 'População autodeclarada indígena';
+
+            const tooltipNegra = `População negra (Pretos + Pardos)\nPretos: ${(pop.pretos || 0).toLocaleString('pt-BR')} | Pardos: ${(pop.pardos || 0).toLocaleString('pt-BR')}`;
+
+            const tooltipQuilombola = cPop.quilombolas
+                ? `População quilombola\nRelação ao Ceará: ${cPop.quilombolas}`
+                : 'População quilombola';
+
+            const tooltipTotal = cPop.total
+                ? `População total do município\nRelação ao Ceará: ${cPop.total}`
+                : 'População total do município';
+
+            popGroup.appendChild(criarBadge(`POP. INDÍGENA: ${(pop.indigenas || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipIndigena));
+            popGroup.appendChild(criarBadge(`POP. NEGRA: ${(pop.negra || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipNegra));
+            popGroup.appendChild(criarBadge(`POP. QUILOMBOLA: ${(pop.quilombolas || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipQuilombola));
+            popGroup.appendChild(criarBadge(`POP: ${(pop.total || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipTotal));
+
+            container.appendChild(popGroup);
+
+            const hr = document.createElement('hr');
+            hr.className = 'badge-divider';
+            container.appendChild(hr);
+
+            // --- RAIA 2: INDICADORES SOCIOECONÔMICOS ---
+            const socioGroup = document.createElement('div');
+            socioGroup.className = 'badge-group';
+
+            const socio = cityData.socio || {};
+            const cSocio = cityData.classSocio || {};
+
+            SOCIO_CONFIG.forEach(cfg => {
+                const val = socio[cfg.chave];
+                if (val === undefined || val === null) return;
+
+                const proc = processarClassificacaoSocio(cSocio[cfg.chave], cfg.menorMelhor);
+                const label = `${cfg.titulo}: ${formatarValorSocio(cfg.tipo, val)}`;
+                const tooltip = `${cfg.desc}\n${proc.texto}`;
+
+                socioGroup.appendChild(criarBadge(label, proc.classe, tooltip));
+            });
+
+            container.appendChild(socioGroup);
+        }
+
+        function renderizarLegendaFormacoes() {
+            const legendContainer = document.getElementById('formacoes-legend');
+            if (!legendContainer) return;
+            legendContainer.innerHTML = '';
+
+            Object.values(FORMACOES_CONFIG).forEach(cfg => {
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `
+                    <div class="legend-icon-wrapper" style="background-color: ${cfg.cor}">
+                        <i class="ti ${cfg.icone}"></i>
+                    </div>
+                    <span>${cfg.nomeCurto}</span>
+                `;
+                legendContainer.appendChild(item);
+            });
+        }
+
+        function criarGraficoDonut(visitasData) {
+            const container = document.getElementById('donut-chart-container');
+            container.innerHTML = '';
+
+            if (!visitasData || visitasData.total === 0) {
+                const msg = document.createElement('div');
+                msg.className = 'donut-empty';
+                msg.textContent = 'Sem visitas registradas na agenda para este município.';
+                container.appendChild(msg);
+                return;
+            }
+
+            const totalVisitas = visitasData.total;
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("viewBox", "-138 -130 276 260");
+            svg.style.width = "100%";
+            svg.style.maxWidth = "288px";
+            svg.style.height = "auto";
+            svg.style.overflow = "visible";
+
+            const raio = 70;
+            const strokeW = 22;
+            let startAngle = -Math.PI / 2;
+
+            const fatias = Object.entries(visitasData.formacoes)
+                .map(([chave, info]) => {
+                    const pctReal = (info.count / totalVisitas) * 100;
+                    const pctRound = Math.round(pctReal);
+                    const textoPct = (pctRound === 0 && info.count > 0) ? '<1%' : `${pctRound}%`;
+                    return { chave, ...info, pctReal, textoPct };
+                })
+                .sort((a, b) => b.count - a.count);
+
+            const gapFisico = strokeW + 6;
+            const gapAngle = fatias.length > 1 ? gapFisico / raio : 0;
+            let availableAngle = (2 * Math.PI) - (gapAngle * fatias.length);
+            if (availableAngle < 0) availableAngle = 0;
+
+            fatias.forEach(fatia => {
+                let drawAngle = (fatia.pctReal / 100) * availableAngle;
+                if (drawAngle <= 0.01) drawAngle = 0.01;
+                const endAngle = startAngle + drawAngle;
+
+                const cfg = FORMACOES_CONFIG[fatia.chave] || {
+                    nomeCurto: fatia.nomeOriginal,
+                    cor: '#6B4C7A',
+                    icone: 'ti-circle-dot'
+                };
+
+                const sliceGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                sliceGroup.setAttribute("class", "slice-group");
+
+                const locaisUnicos = Array.from(fatia.locaisMap.values());
+                const pctFormatado = fatia.pctReal.toFixed(1).replace('.', ',');
+                const visitaLabel = fatia.count === 1 ? 'visita' : 'visitas';
+
+                sliceGroup._tooltipData = {
+                    titulo: fatia.nomeOriginal,
+                    stats: `${fatia.count} ${visitaLabel} (${pctFormatado}%)`,
+                    locais: locaisUnicos,
+                    imagem: cfg.imagem || '',
+                    corFundo: cfg.corFundo || '#3D1614'
+                };
+
+                if (fatias.length === 1) {
+                    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    circle.setAttribute("r", raio);
+                    circle.setAttribute("fill", "none");
+                    circle.setAttribute("stroke", cfg.cor);
+                    circle.setAttribute("stroke-width", strokeW);
+                    sliceGroup.appendChild(circle);
+                } else {
+                    const x1 = raio * Math.cos(startAngle);
+                    const y1 = raio * Math.sin(startAngle);
+                    const x2 = raio * Math.cos(endAngle);
+                    const y2 = raio * Math.sin(endAngle);
+                    const largeArcFlag = drawAngle > Math.PI ? 1 : 0;
+
+                    const d = ["M", x1, y1, "A", raio, raio, 0, largeArcFlag, 1, x2, y2].join(" ");
+                    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    path.setAttribute("d", d);
+                    path.setAttribute("fill", "none");
+                    path.setAttribute("stroke", cfg.cor);
+                    path.setAttribute("stroke-width", strokeW);
+                    path.setAttribute("stroke-linecap", "round");
+                    sliceGroup.appendChild(path);
+                }
+
+                // icone + percentual ampliados fora da fatia
+                const midAngle = fatias.length === 1 ? (Math.PI / 2) : (startAngle + drawAngle / 2);
+                const distElemento = raio + (strokeW / 2) + 28;
+                const lx = distElemento * Math.cos(midAngle);
+                const ly = distElemento * Math.sin(midAngle);
+
+                const iconSize = 22;
+                const foreign = document.createElementNS("http://www.w3.org/2000/svg", "foreignObject");
+                foreign.setAttribute("x", lx - iconSize / 2);
+                foreign.setAttribute("y", ly - iconSize / 2 - 10);
+                foreign.setAttribute("width", iconSize);
+                foreign.setAttribute("height", iconSize);
+                foreign.innerHTML = `<i class="ti ${cfg.icone}" style="font-size: ${iconSize}px; color: ${cfg.cor}; display: block; text-align: center;"></i>`;
+                sliceGroup.appendChild(foreign);
+
+                const textPct = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                textPct.setAttribute("x", lx);
+                textPct.setAttribute("y", ly + 12);
+                textPct.setAttribute("fill", cfg.cor);
+                textPct.setAttribute("font-size", "16");
+                textPct.setAttribute("font-family", "Montserrat, sans-serif");
+                textPct.setAttribute("font-weight", "800");
+                textPct.setAttribute("text-anchor", "middle");
+                textPct.setAttribute("dominant-baseline", "central");
+                textPct.textContent = fatia.textoPct;
+                sliceGroup.appendChild(textPct);
+
+                svg.appendChild(sliceGroup);
+                startAngle = endAngle + gapAngle;
+            });
+
+            // texto central ampliado
+            const textTotal = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            textTotal.setAttribute("x", "0");
+            textTotal.setAttribute("y", "-8");
+            textTotal.setAttribute("font-size", "36");
+            textTotal.setAttribute("font-family", "Barlow Condensed, sans-serif");
+            textTotal.setAttribute("font-weight", "800");
+            textTotal.setAttribute("fill", "#3D1614");
+            textTotal.setAttribute("text-anchor", "middle");
+            textTotal.setAttribute("dominant-baseline", "central");
+            textTotal.textContent = totalVisitas;
+            svg.appendChild(textTotal);
+
+            const textLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            textLabel.setAttribute("x", "0");
+            textLabel.setAttribute("y", "17");
+            textLabel.setAttribute("font-size", "11.5");
+            textLabel.setAttribute("font-family", "Montserrat, sans-serif");
+            textLabel.setAttribute("font-weight", "700");
+            textLabel.setAttribute("fill", "#6B3A36");
+            textLabel.setAttribute("text-anchor", "middle");
+            textLabel.setAttribute("dominant-baseline", "central");
+            textLabel.textContent = totalVisitas === 1 ? "VISITA" : "VISITAS";
+            svg.appendChild(textLabel);
+
+            container.appendChild(svg);
+        }
+        
+        function configurarTooltipDonut() {
+            const chartTooltip = document.getElementById('chart-tooltip');
+
+            // pré-carrega as capas das formações para o hover abrir instantaneamente
+            Object.values(FORMACOES_CONFIG).forEach(cfg => {
+                if (cfg.imagem) {
+                    const pre = new Image();
+                    pre.src = cfg.imagem;
+                }
+            });
+
+            function posicionarTooltip(clientX, clientY) {
+                const tipW = chartTooltip.offsetWidth || 440;
+                const tipH = chartTooltip.offsetHeight || 140;
+                const margem = 14;
+
+                let left = clientX + margem;
+                let top = clientY + margem;
+
+                if (left + tipW > window.innerWidth - 12) {
+                    left = clientX - tipW - margem;
+                }
+
+                if (top + tipH > window.innerHeight - 12) {
+                    top = clientY - tipH - margem;
+                }
+
+                chartTooltip.style.left = Math.max(12, left) + 'px';
+                chartTooltip.style.top = Math.max(12, top) + 'px';
+            }
+
+            document.addEventListener('mouseover', (e) => {
+                const slice = e.target.closest('.slice-group');
+                if (!slice || !slice._tooltipData) return;
+
+                const data = slice._tooltipData;
+                chartTooltip.innerHTML = '';
+
+                if (data.imagem) {
+                    const banner = document.createElement('div');
+                    banner.className = 'chart-tooltip-banner';
+                    banner.style.backgroundColor = data.corFundo;
+
+                    const img = document.createElement('img');
+                    img.src = data.imagem;
+                    img.alt = data.titulo;
+                    img.onerror = () => { banner.style.display = 'none'; };
+
+                    banner.appendChild(img);
+                    chartTooltip.appendChild(banner);
+                }
+
+                const content = document.createElement('div');
+                content.className = 'chart-tooltip-content';
+
+                const titleEl = document.createElement('div');
+                titleEl.className = 'chart-tooltip-title';
+                titleEl.textContent = data.titulo;
+                content.appendChild(titleEl);
+
+                const statsEl = document.createElement('div');
+                statsEl.className = 'chart-tooltip-stats';
+                statsEl.textContent = data.stats;
+                content.appendChild(statsEl);
+
+                const labelEl = document.createElement('div');
+                labelEl.className = 'chart-tooltip-locais-label';
+                labelEl.textContent = 'Locais visitados:';
+                content.appendChild(labelEl);
+
+                const listEl = document.createElement('ul');
+                listEl.className = 'chart-tooltip-locais';
+
+                if (data.locais.length > 0) {
+                    data.locais.forEach(local => {
+                        const li = document.createElement('li');
+                        li.textContent = local;
+                        listEl.appendChild(li);
+                    });
+                } else {
+                    const li = document.createElement('li');
+                    li.textContent = 'Não informado na agenda';
+                    listEl.appendChild(li);
+                }
+
+                content.appendChild(listEl);
+                chartTooltip.appendChild(content);
+
+                chartTooltip.style.opacity = '1';
+                chartTooltip.style.visibility = 'visible';
+                posicionarTooltip(e.clientX, e.clientY);
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (chartTooltip.style.visibility !== 'visible') return;
+                posicionarTooltip(e.clientX, e.clientY);
+            });
+
+            document.addEventListener('mouseout', (e) => {
+                if (e.target.closest('.slice-group')) {
+                    chartTooltip.style.opacity = '0';
+                    chartTooltip.style.visibility = 'hidden';
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. POSICIONAMENTO DINÂMICO (ESQUERDA/DIREITA) + LINHA
+        // ==========================================
+        function definirLadoDoCard(cityElement) {
+            const mapRect = document.getElementById('map-section').getBoundingClientRect();
+            const cityRect = cityElement.getBoundingClientRect();
+
+            const mapCenterX = mapRect.left + (mapRect.width / 2);
+            const cityCenterX = cityRect.left + (cityRect.width / 2);
+
+            return cityCenterX >= mapCenterX ? 'right' : 'left';
+        }
+
+        function desenharLinha(cityElement, side) {
+            if (!cityElement) return;
+
+            const container = document.getElementById('dashboard-container');
+            const panel = document.getElementById('info-panel');
+            const line = document.getElementById('dynamic-line');
+            const ring = document.getElementById('city-ring');
+
+            const containerRect = container.getBoundingClientRect();
+            const cityRect = cityElement.getBoundingClientRect();
+            const panelRect = panel.getBoundingClientRect();
+
+            // se o card estiver à esquerda, a linha sai da borda direita dele;
+            // se estiver à direita, sai da borda esquerda.
+            const startX = side === 'left'
+                ? (panelRect.right - containerRect.left)
+                : (panelRect.left - containerRect.left);
+
+            const startY = (panelRect.top - containerRect.top) + (panelRect.height * 0.36);
+
+            const endX = (cityRect.left - containerRect.left) + (cityRect.width / 2);
+            const endY = (cityRect.top - containerRect.top) + (cityRect.height / 2);
+
+            line.setAttribute('x1', startX);
+            line.setAttribute('y1', startY);
+            line.setAttribute('x2', endX);
+            line.setAttribute('y2', endY);
+            line.style.display = 'block';
+
+            ring.setAttribute('cx', endX);
+            ring.setAttribute('cy', endY);
+            ring.style.display = 'block';
+        }
+
+        function fecharPainel() {
+            if (selectedCityId) {
+                const oldCity = document.getElementById(selectedCityId);
+                if (oldCity) oldCity.classList.remove('cidade-selecionada');
+                selectedCityId = null;
+            }
+            document.getElementById('info-panel').classList.remove('show-panel');
+            document.getElementById('dynamic-line').style.display = 'none';
+            document.getElementById('city-ring').style.display = 'none';
+        }
+
+        // ==========================================
+        // 6. TOOLTIP DE HOVER NOS MUNICÍPIOS DO MAPA
+        // ==========================================
+        function configurarTooltipMapa() {
+            const mapTooltip = document.getElementById('map-tooltip');
+            const mapContainer = document.getElementById('map-container');
+
+            mapContainer.addEventListener('mouseover', (e) => {
+                const target = e.target.closest('path[id], polygon[id]');
+                if (!target) return;
+
+                const nome = target.dataset.tooltipName;
+                if (!nome) return;
+
+                const isAtiva = target.classList.contains('cidade-ativa');
+                mapTooltip.innerHTML = isAtiva
+                    ? `${nome}<span class="tooltip-sub">Clique para ver indicadores</span>`
+                    : nome;
+
+                mapTooltip.style.opacity = '1';
+                mapTooltip.style.visibility = 'visible';
+            });
+
+            mapContainer.addEventListener('mousemove', (e) => {
+                if (mapTooltip.style.visibility === 'visible') {
+                    const offsetX = 14;
+                    const offsetY = 14;
+                    mapTooltip.style.left = (e.clientX + offsetX) + 'px';
+                    mapTooltip.style.top = (e.clientY + offsetY) + 'px';
+                }
+            });
+
+            mapContainer.addEventListener('mouseout', (e) => {
+                const target = e.target.closest('path[id], polygon[id]');
+                if (target) {
+                    mapTooltip.style.opacity = '0';
+                    mapTooltip.style.visibility = 'hidden';
+                }
+            });
+        }
+
+        // ==========================================
+        // 7. INICIALIZAÇÃO E CARREGAMENTO DOS DADOS
+        // ==========================================
+        async function inicializarDashboard() {
+            try {
+                const requisicoes = [
+                fetch(LINK_MAPA_SVG).then(r => r.text()),
+                fetch(LINK_POP).then(r => r.text()),
+                fetch(LINK_SOCIO).then(r => r.text()),
+                fetch(LINK_CLASS_SOCIO).then(r => r.text()),
+                LINK_CLASS_POP ? fetch(LINK_CLASS_POP).then(r => r.text()) : Promise.resolve(''),
+                fetch(LINK_AGENDA).then(r => r.text()) // <-- NOVO
+            ];
+
+            const [resSvg, resPop, resSocio, resClassSocio, resClassPop, resAgenda] = await Promise.all(requisicoes);
+
+                document.getElementById('map-container').innerHTML = resSvg;
+
+                // 7.1 Indicadores População
+                extrairLinhasDados(resPop).forEach(row => {
+                    if (!row[0]) return;
+                    const nome = row[0].trim();
+                    const cidNorm = normalizarString(nome);
+                    if (!CIDADES_PROJETO.has(cidNorm)) return;
+
+                    const cidId = formatarIdCidadeSvg(nome, 'CE');
+                    const pardos = parseIntBr(row[1]);
+                    const pretos = parseIntBr(row[2]);
+
+                    if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
+                    dadosPorCidade[cidId].pop = {
+                        pardos,
+                        pretos,
+                        negra: pardos + pretos,
+                        quilombolas: parseIntBr(row[3]),
+                        brancos: parseIntBr(row[4]),
+                        amarelos: parseIntBr(row[5]),
+                        indigenas: parseIntBr(row[6]),
+                        total: parseIntBr(row[7])
+                    };
+                });
+
+                // 7.2 Indicadores Socioeconômicos
+                extrairLinhasDados(resSocio).forEach(row => {
+                    if (!row[0]) return;
+                    const nome = row[0].trim();
+                    const cidNorm = normalizarString(nome);
+                    if (!CIDADES_PROJETO.has(cidNorm)) return;
+
+                    const cidId = formatarIdCidadeSvg(nome, 'CE');
+                    if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
+
+                    dadosPorCidade[cidId].socio = {
+                        analfabetismo:    parseFloatBr(row[1]),
+                        ideb_ai:          parseFloatBr(row[2]),
+                        ideb_af:          parseFloatBr(row[3]),
+                        renda_per_capita: parseIntBr(row[4]),
+                        idhm:             parseIntBr(row[5]),
+                        idhm_educacao:    parseIntBr(row[6]),
+                        idhm_renda:       parseIntBr(row[7]),
+                        idhm_longevidade: parseIntBr(row[8])
+                    };
+                });
+
+                // 7.3 Classificação Socioeconômica
+                extrairLinhasDados(resClassSocio).forEach(row => {
+                    if (!row[0]) return;
+                    const nome = row[0].trim();
+                    const cidNorm = normalizarString(nome);
+                    if (!CIDADES_PROJETO.has(cidNorm)) return;
+
+                    const cidId = formatarIdCidadeSvg(nome, 'CE');
+                    if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
+
+                    dadosPorCidade[cidId].classSocio = {
+                        analfabetismo:    (row[1] || '').trim(),
+                        ideb_ai:          (row[2] || '').trim(),
+                        ideb_af:          (row[3] || '').trim(),
+                        renda_per_capita: (row[4] || '').trim(),
+                        idhm:             (row[5] || '').trim(),
+                        idhm_educacao:    (row[6] || '').trim(),
+                        idhm_renda:       (row[7] || '').trim(),
+                        idhm_longevidade: (row[8] || '').trim()
+                    };
+                });
+
+                // 7.4 Classificação População (opcional)
+                if (resClassPop) {
+                    extrairLinhasDados(resClassPop).forEach(row => {
+                        if (!row[0]) return;
+                        const nome = row[0].trim();
+                        const cidNorm = normalizarString(nome);
+                        if (!CIDADES_PROJETO.has(cidNorm)) return;
+
+                        const cidId = formatarIdCidadeSvg(nome, 'CE');
+                        if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
+
+                        dadosPorCidade[cidId].classPop = {
+                            pardos:      (row[1] || '').trim(),
+                            pretos:      (row[2] || '').trim(),
+                            quilombolas: (row[3] || '').trim(),
+                            brancos:     (row[4] || '').trim(),
+                            amarelos:    (row[5] || '').trim(),
+                            indigenas:   (row[6] || '').trim(),
+                            total:       (row[7] || '').trim()
+                        };
+                    });
+                }
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('dashboard-container').style.display = 'flex';
+
+
+                // 7.4.1 Agenda de Visitas por Formação (deduplicando locais por formação/cidade)
+                const linhasAgenda = Papa.parse(resAgenda, { header: false, skipEmptyLines: true }).data.slice(1);
+                linhasAgenda.forEach(row => {
+                    if (row.length < 4 || !row[2] || !row[3]) return;
+
+                    const localRaw = (row[1] || '').trim();
+                    const municipioNome = row[2].trim();
+                    const formacaoRaw = row[3].trim();
+
+                    const cidNorm = normalizarString(municipioNome);
+                    if (!CIDADES_PROJETO.has(cidNorm)) return;
+
+                    const cidId = formatarIdCidadeSvg(municipioNome, 'CE');
+                    const formNorm = normalizarString(formacaoRaw);
+
+                    if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome: municipioNome };
+                    if (!dadosPorCidade[cidId].visitas) {
+                        dadosPorCidade[cidId].visitas = { total: 0, formacoes: {} };
+                    }
+
+                    const visitasCidade = dadosPorCidade[cidId].visitas;
+                    visitasCidade.total += 1;
+
+                    if (!visitasCidade.formacoes[formNorm]) {
+                        visitasCidade.formacoes[formNorm] = {
+                            nomeOriginal: formacaoRaw,
+                            count: 0,
+                            locaisMap: new Map()
+                        };
+                    }
+
+                    visitasCidade.formacoes[formNorm].count += 1;
+
+                    if (localRaw) {
+                        const localKey = normalizarString(localRaw);
+                        if (!visitasCidade.formacoes[formNorm].locaisMap.has(localKey)) {
+                            visitasCidade.formacoes[formNorm].locaisMap.set(localKey, localRaw);
+                        }
+                    }
+                });
+                
+                // 7.5 Prepara tooltip, cores e cliques nos municípios do SVG
+                const todosMunicipios = document.querySelectorAll('#map-container path[id], #map-container polygon[id]');
+                const panel = document.getElementById('info-panel');
+
+                todosMunicipios.forEach(municipio => {
+                    const id = municipio.getAttribute('id');
+                    const cityData = dadosPorCidade[id];
+
+                    const nomeAmigavel = obterNomeAmigavelMunicipio(municipio);
+                    if (nomeAmigavel) {
+                        municipio.dataset.tooltipName = nomeAmigavel;
+                    }
+
+                    if (cityData) {
+                        // 6 cidades clicáveis do projeto
+                        municipio.style.fill = '#7D323A';
+                        municipio.style.stroke = '#4F1E22';
+                        municipio.style.strokeWidth = '1.2px';
+                        municipio.classList.add('cidade-ativa');
+
+                        municipio.addEventListener('click', () => {
+                            if (selectedCityId === id) {
+                                fecharPainel();
+                                return;
+                            }
+
+                            if (selectedCityId) {
+                                const oldCity = document.getElementById(selectedCityId);
+                                if (oldCity) oldCity.classList.remove('cidade-selecionada');
+                            }
+
+                            selectedCityId = id;
+                            municipio.classList.add('cidade-selecionada');
+
+                            // decide automaticamente o lado do card (esquerda ou direita)
+                            currentSide = definirLadoDoCard(municipio);
+                            panel.classList.remove('side-left', 'side-right');
+                            panel.classList.add(currentSide === 'right' ? 'side-right' : 'side-left');
+
+                            document.getElementById('panel-title').textContent = cityData.nome;
+                            renderizarBadges(cityData);
+                            document.getElementById('panel-title').textContent = cityData.nome;
+                            renderizarBadges(cityData);
+                            criarGraficoDonut(cityData.visitas); // <-- NOVO
+                            panel.classList.add('show-panel');
+                            panel.classList.add('show-panel');
+
+                            requestAnimationFrame(() => desenharLinha(municipio, currentSide));
+                        });
+                    } else if (municipio.classList.contains('municipio-alvo')) {
+                        // demais cidades do Cariri (mantém visual suave sem mexer nas cidades externas do fundo)
+                        municipio.style.fill = '#D9B8B8';
+                        municipio.style.stroke = '#B99292';
+                        municipio.style.strokeWidth = '0.8px';
+                    }
+                });
+
+                configurarTooltipMapa();
+                renderizarLegendaFormacoes();
+                configurarTooltipDonut();
+
+                document.getElementById('close-panel-btn').addEventListener('click', fecharPainel);
+
+                window.addEventListener('resize', () => {
+                    if (selectedCityId) {
+                        const el = document.getElementById(selectedCityId);
+                        currentSide = definirLadoDoCard(el);
+                        panel.classList.remove('side-left', 'side-right');
+                        panel.classList.add(currentSide === 'right' ? 'side-right' : 'side-left');
+                        desenharLinha(el, currentSide);
+                    }
+                });
+
+            } catch (err) {
+                console.error(err);
+                const loadingEl = document.getElementById('loading');
+                loadingEl.textContent = 'Erro ao carregar os dados: ' + err.message;
+                loadingEl.style.color = '#FFD1CC';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', inicializarDashboard);
+    </script>
+</body>
+</html>
