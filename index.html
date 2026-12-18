@@ -1072,7 +1072,7 @@
 
                 sliceGroup._tooltipData = {
                     titulo: fatia.nomeOriginal,
-                    stats: `${fatia.count} ${visitaLabel}`,
+                    stats: ``,
                     locais: locaisUnicos,
                     imagem: cfg.imagem || '',
                     corFundo: cfg.corFundo || '#3D1614'
@@ -1220,7 +1220,7 @@
                     });
                 } else {
                     const li = document.createElement('li');
-                    li.textContent = 'Não informado na agenda';
+                    li.textContent = 'Não foi possível obter essa informação agora.';
                     listEl.appendChild(li);
                 }
 
