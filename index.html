@@ -306,8 +306,8 @@
         .badge-muito-ruim { background-color: #8B1E1E; color: #FFF5F2; }
         .badge-ruim       { background-color: #C8432B; color: #FFF5F2; }
         .badge-razoavel   { background-color: #EBB839; color: #3D1614; }
-        .badge-bom        { background-color: #6CA5A0; color: #16302E; }
-        .badge-muito-bom  { background-color: #2E7D6B; color: #FFFFFF; }
+        .badge-bom        { background-color: #74a56c; color: #16302E; }
+        .badge-muito-bom  { background-color: #2e7d4e; color: #FFFFFF; }
         .badge-neutro     { background-color: #9E8C88; color: #FFFFFF; }
 
         .badge::after {
@@ -784,15 +784,27 @@
             'muito abaixo': { texto: 'Muito abaixo do Ceará (Muito bom)',  classe: 'badge-muito-bom' }
         };
 
-        const SOCIO_CONFIG = [
-            { chave: 'analfabetismo',    titulo: 'Analfabetismo',    tipo: 'percent',  menorMelhor: true,  desc: 'Taxa de analfabetismo da população' },
-            { chave: 'idhm',             titulo: 'IDHM',             tipo: 'int',      menorMelhor: false, desc: 'Índice de Desenvolvimento Humano Municipal' },
-            { chave: 'idhm_renda',       titulo: 'IDHM Renda',       tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Renda' },
-            { chave: 'idhm_educacao',    titulo: 'IDHM Educação',    tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Educação' },
-            { chave: 'idhm_longevidade', titulo: 'IDHM Longevidade', tipo: 'int',      menorMelhor: false, desc: 'Subíndice IDHM Longevidade' },
-            { chave: 'ideb_ai',          titulo: 'IDEB A.I.',        tipo: 'dec1',     menorMelhor: false, desc: 'IDEB — Anos Iniciais' },
-            { chave: 'ideb_af',          titulo: 'IDEB A.F.',        tipo: 'dec1',     menorMelhor: false, desc: 'IDEB — Anos Finais' },
-            { chave: 'renda_per_capita', titulo: 'Renda Per Capita', tipo: 'currency', menorMelhor: false, desc: 'Renda domiciliar per capita mensal' }
+        // Configuração das 3 raias de indicadores
+        // Raia 1: População (rosa neutro), Índice ERER (colorido pela classificação) e Qtd. de Quilombos (rosa neutro)
+        // Raia 2: Educação | Raia 3: Renda e Desenvolvimento Humano
+        const RAIAS_CONFIG = [
+            [
+                { fonte: 'pop',   chave: 'total',            titulo: 'População',        tipo: 'int',      usaClassificacao: false, desc: 'População total do município' },
+                { fonte: 'pop',   chave: 'indice_erer',      titulo: 'Índice ERER',      tipo: 'dec1',     usaClassificacao: true,  menorMelhor: false, desc: 'Índice Geral de Educação para as Relações Étnico-Raciais (ERER)' },
+                { fonte: 'pop',   chave: 'qtd_quilombos',    titulo: 'Quilombos',        tipo: 'int',      usaClassificacao: false, desc: 'Quantidade de comunidades quilombolas certificadas' }
+            ],
+            [
+                { fonte: 'socio', chave: 'analfabetismo',    titulo: 'Analfabetismo',    tipo: 'percent',  usaClassificacao: true,  menorMelhor: true,  desc: 'Taxa de analfabetismo da população' },
+                { fonte: 'socio', chave: 'ideb_af',          titulo: 'IDEB A.F.',        tipo: 'dec1',     usaClassificacao: true,  menorMelhor: false, desc: 'IDEB — Anos Finais' },
+                { fonte: 'socio', chave: 'ideb_ai',          titulo: 'IDEB A.I.',        tipo: 'dec1',     usaClassificacao: true,  menorMelhor: false, desc: 'IDEB — Anos Iniciais' },
+                { fonte: 'socio', chave: 'idhm_educacao',    titulo: 'IDHM Educação',    tipo: 'int',      usaClassificacao: true,  menorMelhor: false, desc: 'Subíndice IDHM Educação' }
+            ],
+            [
+                { fonte: 'socio', chave: 'renda_per_capita', titulo: 'Renda Per Capita', tipo: 'currency', usaClassificacao: true,  menorMelhor: false, desc: 'Renda domiciliar per capita mensal' },
+                { fonte: 'socio', chave: 'idhm',             titulo: 'IDHM',             tipo: 'int',      usaClassificacao: true,  menorMelhor: false, desc: 'Índice de Desenvolvimento Humano Municipal' },
+                { fonte: 'socio', chave: 'idhm_renda',       titulo: 'IDHM Renda',       tipo: 'int',      usaClassificacao: true,  menorMelhor: false, desc: 'Subíndice IDHM Renda' },
+                { fonte: 'socio', chave: 'idhm_longevidade', titulo: 'IDHM Longevidade', tipo: 'int',      usaClassificacao: true,  menorMelhor: false, desc: 'Subíndice IDHM Longevidade' }
+            ]
         ];
 
         let selectedCityId = null;
@@ -848,21 +860,43 @@
 
         function parseFloatBr(val) {
             if (val === undefined || val === null || val === '') return 0;
-            const limpo = val.toString().replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '').trim();
-            return parseFloat(limpo) || 0;
+            let str = val.toString().replace(/[^\d.,-]/g, '').trim();
+            if (str.includes(',')) {
+                str = str.replace(/\./g, '').replace(',', '.');
+            }
+            return parseFloat(str) || 0;
         }
 
-        function extrairLinhasDados(csvText) {
+        function extrairTabelaPorCabecalho(csvText) {
             const parsed = Papa.parse(csvText, { header: false, skipEmptyLines: true }).data;
             const headerIdx = parsed.findIndex(row => row[0] && normalizarString(row[0]) === 'cidade');
-            if (headerIdx === -1) return parsed.slice(1);
-            return parsed.slice(headerIdx + 1);
+            const headers = (headerIdx === -1 ? parsed[0] : parsed[headerIdx]) || [];
+            const rows = headerIdx === -1 ? parsed.slice(1) : parsed.slice(headerIdx + 1);
+
+            const colMap = {};
+            headers.forEach((h, idx) => {
+                const key = normalizarString(h);
+                if (key && colMap[key] === undefined) colMap[key] = idx;
+            });
+
+            const getVal = (row, ...possiveisNomes) => {
+                for (const nome of possiveisNomes) {
+                    const idx = colMap[normalizarString(nome)];
+                    if (idx !== undefined && row[idx] !== undefined) return row[idx];
+                }
+                return '';
+            };
+
+            return { rows, getVal };
         }
 
         function formatarValorSocio(tipo, valor) {
             if (tipo === 'percent')  return valor.toFixed(2).replace('.', ',') + '%';
             if (tipo === 'dec1')     return valor.toFixed(1).replace('.', ',');
-            if (tipo === 'currency') return 'R$ ' + valor.toLocaleString('pt-BR');
+            if (tipo === 'currency') return 'R$ ' + valor.toLocaleString('pt-BR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
             return valor.toLocaleString('pt-BR');
         }
 
@@ -888,57 +922,35 @@
             const container = document.getElementById('badges-container');
             container.innerHTML = '';
 
-            // --- RAIA 1: INDICADORES POPULACIONAIS ---
-            const popGroup = document.createElement('div');
-            popGroup.className = 'badge-group';
+            RAIAS_CONFIG.forEach((raia, idx) => {
+                const group = document.createElement('div');
+                group.className = 'badge-group';
 
-            const pop = cityData.pop || {};
-            const cPop = cityData.classPop || {};
+                raia.forEach(cfg => {
+                    const origemValores = cfg.fonte === 'pop' ? (cityData.pop || {}) : (cityData.socio || {});
+                    const origemClasses = cfg.fonte === 'pop' ? (cityData.classPop || {}) : (cityData.classSocio || {});
 
-            const tooltipIndigena = cPop.indigenas
-                ? `População autodeclarada indígena\nRelação ao Ceará: ${cPop.indigenas}`
-                : 'População autodeclarada indígena';
+                    const val = origemValores[cfg.chave];
+                    if (val === undefined || val === null) return;
 
-            const tooltipNegra = `População negra (Pretos + Pardos)\nPretos: ${(pop.pretos || 0).toLocaleString('pt-BR')} | Pardos: ${(pop.pardos || 0).toLocaleString('pt-BR')}`;
+                    let classeCss = 'badge-pop';
+                    if (cfg.usaClassificacao) {
+                        const proc = processarClassificacaoSocio(origemClasses[cfg.chave], cfg.menorMelhor);
+                        classeCss = proc.classe;
+                    }
 
-            const tooltipQuilombola = cPop.quilombolas
-                ? `População quilombola\nRelação ao Ceará: ${cPop.quilombolas}`
-                : 'População quilombola';
+                    const label = `${cfg.titulo}: ${formatarValorSocio(cfg.tipo, val)}`;
+                    group.appendChild(criarBadge(label, classeCss, cfg.desc));
+                });
 
-            const tooltipTotal = cPop.total
-                ? `População total do município\nRelação ao Ceará: ${cPop.total}`
-                : 'População total do município';
+                container.appendChild(group);
 
-            popGroup.appendChild(criarBadge(`POP. INDÍGENA: ${(pop.indigenas || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipIndigena));
-            popGroup.appendChild(criarBadge(`POP. NEGRA: ${(pop.negra || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipNegra));
-            popGroup.appendChild(criarBadge(`POP. QUILOMBOLA: ${(pop.quilombolas || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipQuilombola));
-            popGroup.appendChild(criarBadge(`POP: ${(pop.total || 0).toLocaleString('pt-BR')}`, 'badge-pop', tooltipTotal));
-
-            container.appendChild(popGroup);
-
-            const hr = document.createElement('hr');
-            hr.className = 'badge-divider';
-            container.appendChild(hr);
-
-            // --- RAIA 2: INDICADORES SOCIOECONÔMICOS ---
-            const socioGroup = document.createElement('div');
-            socioGroup.className = 'badge-group';
-
-            const socio = cityData.socio || {};
-            const cSocio = cityData.classSocio || {};
-
-            SOCIO_CONFIG.forEach(cfg => {
-                const val = socio[cfg.chave];
-                if (val === undefined || val === null) return;
-
-                const proc = processarClassificacaoSocio(cSocio[cfg.chave], cfg.menorMelhor);
-                const label = `${cfg.titulo}: ${formatarValorSocio(cfg.tipo, val)}`;
-                const tooltip = `${cfg.desc}\n${proc.texto}`;
-
-                socioGroup.appendChild(criarBadge(label, proc.classe, tooltip));
+                if (idx < RAIAS_CONFIG.length - 1) {
+                    const hr = document.createElement('hr');
+                    hr.className = 'badge-divider';
+                    container.appendChild(hr);
+                }
             });
-
-            container.appendChild(socioGroup);
         }
 
         function renderizarLegendaFormacoes() {
@@ -971,15 +983,23 @@
                 return;
             }
 
+            // MODOS DE COMPARAÇÃO DO DONUT:
+            // 'normal' -> proporcional puro (igual ao anterior, com os % reais fora do anel, inclusive 1%)
+            // 'sqrt'   -> suaviza extremos com raiz quadrada (sem % no anel)
+            // 'igual'  -> todas as formações atuantes têm fatias iguais (anel de presença)
+            // 'piso'   -> garante mínimo de 12% do anel por fatia sem mexer nas maiores
+            const MODO_DONUT = 'normal';
+            const MOSTRAR_PCT_NO_ANEL = (MODO_DONUT === 'normal'); // liga os % automaticamente no modo normal
+
             const totalVisitas = visitasData.total;
             const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             svg.setAttribute("viewBox", "-138 -130 276 260");
             svg.style.width = "100%";
-            svg.style.maxWidth = "288px";
+            svg.style.maxWidth = "286px";
             svg.style.height = "auto";
             svg.style.overflow = "visible";
 
-            const raio = 70;
+            const raio = 68;
             const strokeW = 22;
             let startAngle = -Math.PI / 2;
 
@@ -992,13 +1012,48 @@
                 })
                 .sort((a, b) => b.count - a.count);
 
+            // Calcula o peso visual de cada fatia conforme o modo escolhido
+            let pesosVisuais;
+            if (MODO_DONUT === 'normal') {
+                // Proporcional puro (número real de visitas)
+                pesosVisuais = fatias.map(f => f.count);
+            } else if (MODO_DONUT === 'igual') {
+                pesosVisuais = fatias.map(() => 1);
+            } else if (MODO_DONUT === 'piso') {
+                const pisoMinimo = 0.12;
+                let shares = fatias.map(f => f.count / totalVisitas);
+                const fixed = fatias.map(() => false);
+                for (let step = 0; step < fatias.length; step++) {
+                    let deficit = 0;
+                    let mudou = false;
+                    shares.forEach((s, i) => {
+                        if (!fixed[i] && s < pisoMinimo) {
+                            deficit += (pisoMinimo - s);
+                            shares[i] = pisoMinimo;
+                            fixed[i] = true;
+                            mudou = true;
+                        }
+                    });
+                    if (!mudou) break;
+                    const somaLivres = shares.reduce((acc, s, i) => acc + (fixed[i] ? 0 : s), 0);
+                    if (somaLivres > 0) {
+                        shares = shares.map((s, i) => fixed[i] ? s : s - deficit * (s / somaLivres));
+                    }
+                }
+                pesosVisuais = shares;
+            } else {
+                // 'sqrt' (raiz quadrada)
+                pesosVisuais = fatias.map(f => Math.sqrt(f.count));
+            }
+
+            const somaPesos = pesosVisuais.reduce((acc, w) => acc + w, 0);
             const gapFisico = strokeW + 6;
             const gapAngle = fatias.length > 1 ? gapFisico / raio : 0;
             let availableAngle = (2 * Math.PI) - (gapAngle * fatias.length);
             if (availableAngle < 0) availableAngle = 0;
 
-            fatias.forEach(fatia => {
-                let drawAngle = (fatia.pctReal / 100) * availableAngle;
+            fatias.forEach((fatia, idx) => {
+                let drawAngle = (pesosVisuais[idx] / somaPesos) * availableAngle;
                 if (drawAngle <= 0.01) drawAngle = 0.01;
                 const endAngle = startAngle + drawAngle;
 
@@ -1017,7 +1072,7 @@
 
                 sliceGroup._tooltipData = {
                     titulo: fatia.nomeOriginal,
-                    stats: `${fatia.count} ${visitaLabel} (${pctFormatado}%)`,
+                    stats: `${fatia.count} ${visitaLabel}`,
                     locais: locaisUnicos,
                     imagem: cfg.imagem || '',
                     corFundo: cfg.corFundo || '#3D1614'
@@ -1047,65 +1102,43 @@
                     sliceGroup.appendChild(path);
                 }
 
-                // icone + percentual ampliados fora da fatia
+                // Posiciona ícone (e opcionalmente %) fora da fatia
                 const midAngle = fatias.length === 1 ? (Math.PI / 2) : (startAngle + drawAngle / 2);
-                const distElemento = raio + (strokeW / 2) + 28;
+                const distElemento = raio + (strokeW / 2) + (MOSTRAR_PCT_NO_ANEL ? 28 : 24);
                 const lx = distElemento * Math.cos(midAngle);
                 const ly = distElemento * Math.sin(midAngle);
 
-                const iconSize = 22;
+                const iconSize = MOSTRAR_PCT_NO_ANEL ? 22 : 25;
                 const foreign = document.createElementNS("http://www.w3.org/2000/svg", "foreignObject");
                 foreign.setAttribute("x", lx - iconSize / 2);
-                foreign.setAttribute("y", ly - iconSize / 2 - 10);
+                foreign.setAttribute("y", MOSTRAR_PCT_NO_ANEL ? (ly - iconSize / 2 - 10) : (ly - iconSize / 2));
                 foreign.setAttribute("width", iconSize);
                 foreign.setAttribute("height", iconSize);
                 foreign.innerHTML = `<i class="ti ${cfg.icone}" style="font-size: ${iconSize}px; color: ${cfg.cor}; display: block; text-align: center;"></i>`;
                 sliceGroup.appendChild(foreign);
 
-                const textPct = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                textPct.setAttribute("x", lx);
-                textPct.setAttribute("y", ly + 12);
-                textPct.setAttribute("fill", cfg.cor);
-                textPct.setAttribute("font-size", "16");
-                textPct.setAttribute("font-family", "Montserrat, sans-serif");
-                textPct.setAttribute("font-weight", "800");
-                textPct.setAttribute("text-anchor", "middle");
-                textPct.setAttribute("dominant-baseline", "central");
-                textPct.textContent = fatia.textoPct;
-                sliceGroup.appendChild(textPct);
+                if (MOSTRAR_PCT_NO_ANEL) {
+                    const textPct = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    textPct.setAttribute("x", lx);
+                    textPct.setAttribute("y", ly + 12);
+                    textPct.setAttribute("fill", cfg.cor);
+                    textPct.setAttribute("font-size", "16");
+                    textPct.setAttribute("font-family", "Montserrat, sans-serif");
+                    textPct.setAttribute("font-weight", "800");
+                    textPct.setAttribute("text-anchor", "middle");
+                    textPct.setAttribute("dominant-baseline", "central");
+                    textPct.textContent = fatia.textoPct;
+                    sliceGroup.appendChild(textPct);
+                }
 
                 svg.appendChild(sliceGroup);
                 startAngle = endAngle + gapAngle;
             });
 
-            // texto central ampliado
-            const textTotal = document.createElementNS("http://www.w3.org/2000/svg", "text");
-            textTotal.setAttribute("x", "0");
-            textTotal.setAttribute("y", "-8");
-            textTotal.setAttribute("font-size", "36");
-            textTotal.setAttribute("font-family", "Barlow Condensed, sans-serif");
-            textTotal.setAttribute("font-weight", "800");
-            textTotal.setAttribute("fill", "#3D1614");
-            textTotal.setAttribute("text-anchor", "middle");
-            textTotal.setAttribute("dominant-baseline", "central");
-            textTotal.textContent = totalVisitas;
-            svg.appendChild(textTotal);
-
-            const textLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
-            textLabel.setAttribute("x", "0");
-            textLabel.setAttribute("y", "17");
-            textLabel.setAttribute("font-size", "11.5");
-            textLabel.setAttribute("font-family", "Montserrat, sans-serif");
-            textLabel.setAttribute("font-weight", "700");
-            textLabel.setAttribute("fill", "#6B3A36");
-            textLabel.setAttribute("text-anchor", "middle");
-            textLabel.setAttribute("dominant-baseline", "central");
-            textLabel.textContent = totalVisitas === 1 ? "VISITA" : "VISITAS";
-            svg.appendChild(textLabel);
-
+            // Centro do donut mantido em branco conforme solicitado
             container.appendChild(svg);
         }
-        
+
         function configurarTooltipDonut() {
             const chartTooltip = document.getElementById('chart-tooltip');
 
@@ -1330,31 +1363,26 @@
                 document.getElementById('map-container').innerHTML = resSvg;
 
                 // 7.1 Indicadores População
-                extrairLinhasDados(resPop).forEach(row => {
+                const tabPop = extrairTabelaPorCabecalho(resPop);
+                tabPop.rows.forEach(row => {
                     if (!row[0]) return;
                     const nome = row[0].trim();
                     const cidNorm = normalizarString(nome);
                     if (!CIDADES_PROJETO.has(cidNorm)) return;
 
                     const cidId = formatarIdCidadeSvg(nome, 'CE');
-                    const pardos = parseIntBr(row[1]);
-                    const pretos = parseIntBr(row[2]);
-
                     if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
+
                     dadosPorCidade[cidId].pop = {
-                        pardos,
-                        pretos,
-                        negra: pardos + pretos,
-                        quilombolas: parseIntBr(row[3]),
-                        brancos: parseIntBr(row[4]),
-                        amarelos: parseIntBr(row[5]),
-                        indigenas: parseIntBr(row[6]),
-                        total: parseIntBr(row[7])
+                        total:         parseIntBr(tabPop.getVal(row, 'Total', 'Total (habitantes)')),
+                        indice_erer:   parseFloatBr(tabPop.getVal(row, 'Índice Geral ERER')),
+                        qtd_quilombos: parseIntBr(tabPop.getVal(row, 'Comunidades Quilombolas Certificadas'))
                     };
                 });
 
-                // 7.2 Indicadores Socioeconômicos
-                extrairLinhasDados(resSocio).forEach(row => {
+                // 7.2 Indicadores Socioeconômicos (imune à posição da coluna PIB per capita)
+                const tabSocio = extrairTabelaPorCabecalho(resSocio);
+                tabSocio.rows.forEach(row => {
                     if (!row[0]) return;
                     const nome = row[0].trim();
                     const cidNorm = normalizarString(nome);
@@ -1364,19 +1392,20 @@
                     if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
 
                     dadosPorCidade[cidId].socio = {
-                        analfabetismo:    parseFloatBr(row[1]),
-                        ideb_ai:          parseFloatBr(row[2]),
-                        ideb_af:          parseFloatBr(row[3]),
-                        renda_per_capita: parseIntBr(row[4]),
-                        idhm:             parseIntBr(row[5]),
-                        idhm_educacao:    parseIntBr(row[6]),
-                        idhm_renda:       parseIntBr(row[7]),
-                        idhm_longevidade: parseIntBr(row[8])
+                        analfabetismo:    parseFloatBr(tabSocio.getVal(row, '% Analfabetismo')),
+                        ideb_ai:          parseFloatBr(tabSocio.getVal(row, 'IDEB (Anos Iniciais)')),
+                        ideb_af:          parseFloatBr(tabSocio.getVal(row, 'IDEB (Anos Finais)')),
+                        renda_per_capita: parseIntBr(tabSocio.getVal(row, 'Renda Domiciliar Per Capita (R$)')),
+                        idhm:             parseIntBr(tabSocio.getVal(row, 'IDHM')),
+                        idhm_educacao:    parseIntBr(tabSocio.getVal(row, 'IDHM Educação')),
+                        idhm_renda:       parseIntBr(tabSocio.getVal(row, 'IDHM Renda')),
+                        idhm_longevidade: parseIntBr(tabSocio.getVal(row, 'IDHM Longevidade'))
                     };
                 });
 
                 // 7.3 Classificação Socioeconômica
-                extrairLinhasDados(resClassSocio).forEach(row => {
+                const tabClassSocio = extrairTabelaPorCabecalho(resClassSocio);
+                tabClassSocio.rows.forEach(row => {
                     if (!row[0]) return;
                     const nome = row[0].trim();
                     const cidNorm = normalizarString(nome);
@@ -1386,20 +1415,21 @@
                     if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
 
                     dadosPorCidade[cidId].classSocio = {
-                        analfabetismo:    (row[1] || '').trim(),
-                        ideb_ai:          (row[2] || '').trim(),
-                        ideb_af:          (row[3] || '').trim(),
-                        renda_per_capita: (row[4] || '').trim(),
-                        idhm:             (row[5] || '').trim(),
-                        idhm_educacao:    (row[6] || '').trim(),
-                        idhm_renda:       (row[7] || '').trim(),
-                        idhm_longevidade: (row[8] || '').trim()
+                        analfabetismo:    tabClassSocio.getVal(row, '% Analfabetismo').trim(),
+                        ideb_ai:          tabClassSocio.getVal(row, 'IDEB (Anos Iniciais)').trim(),
+                        ideb_af:          tabClassSocio.getVal(row, 'IDEB (Anos Finais)').trim(),
+                        renda_per_capita: tabClassSocio.getVal(row, 'Renda Domiciliar Per Capita (R$)').trim(),
+                        idhm:             tabClassSocio.getVal(row, 'IDHM').trim(),
+                        idhm_educacao:    tabClassSocio.getVal(row, 'IDHM Educação').trim(),
+                        idhm_renda:       tabClassSocio.getVal(row, 'IDHM Renda').trim(),
+                        idhm_longevidade: tabClassSocio.getVal(row, 'IDHM Longevidade').trim()
                     };
                 });
 
-                // 7.4 Classificação População (opcional)
+                // 7.4 Classificação População (inclui Índice Geral ERER e Quilombos)
                 if (resClassPop) {
-                    extrairLinhasDados(resClassPop).forEach(row => {
+                    const tabClassPop = extrairTabelaPorCabecalho(resClassPop);
+                    tabClassPop.rows.forEach(row => {
                         if (!row[0]) return;
                         const nome = row[0].trim();
                         const cidNorm = normalizarString(nome);
@@ -1409,13 +1439,9 @@
                         if (!dadosPorCidade[cidId]) dadosPorCidade[cidId] = { nome };
 
                         dadosPorCidade[cidId].classPop = {
-                            pardos:      (row[1] || '').trim(),
-                            pretos:      (row[2] || '').trim(),
-                            quilombolas: (row[3] || '').trim(),
-                            brancos:     (row[4] || '').trim(),
-                            amarelos:    (row[5] || '').trim(),
-                            indigenas:   (row[6] || '').trim(),
-                            total:       (row[7] || '').trim()
+                            total:         tabClassPop.getVal(row, 'Total (habitantes)', 'Total').trim(),
+                            indice_erer:   tabClassPop.getVal(row, 'Índice Geral ERER').trim(),
+                            qtd_quilombos: tabClassPop.getVal(row, 'Comunidades Quilombolas Certificadas').trim()
                         };
                     });
                 }
